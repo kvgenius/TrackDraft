@@ -62,7 +62,7 @@ in the `-wal` sidecar until the database is checkpointed. Keep the migration mod
 installs written by the sql.js build may still exist.
 
 `src/renderer/themes.css` is vendored from
-[VisualAssault](https://github.com/gerp93/VisualAssault)
+[VisualAssault](https://github.com/kvgenius/VisualAssault)
 `packages/css/themes.css` at a pinned tag — re-run
 `scripts/update-visual-assault-css.sh <tag>` to bump it, never hand-edit.
 
@@ -70,7 +70,7 @@ installs written by the sql.js build may still exist.
 
 `.github/workflows/ci.yml` typechecks, tests and builds every PR and push to `main`. Both `.github/workflows/auto-release.yml` (fires on every push to `main`)
 and `cut-release.yml` (manual, explicit version) call
-[`gerp93/KVG_Standards`](https://github.com/gerp93/KVG_Standards)'s
+[`kvgenius/KVG_Standards`](https://github.com/kvgenius/KVG_Standards)'s
 `release-electron.yml` reusable workflow (with `test_command: 'npm test'`, so a failing test stops a release), currently pinned `@main` (interim
 exception — KVG_Standards has no tagged releases yet). To force a release
 with no other code change, add a dated entry to `VERSION_BUMP.md` instead
@@ -78,7 +78,7 @@ of pushing an empty commit.
 
 ## Standards
 
-This repo follows [gerp93/KVG_Standards](https://github.com/gerp93/KVG_Standards)
+This repo follows [kvgenius/KVG_Standards](https://github.com/kvgenius/KVG_Standards)
 for theming, release/CI, self-update (via `electron-updater`, the
 sanctioned Electron pattern), licensing, database location, release notes,
 `VERSION_BUMP.md`, and `TODO.md` conventions. See that repo's `README.md`
