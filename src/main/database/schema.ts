@@ -173,6 +173,38 @@ function applySchema(db: DatabaseSync): void {
   addColumnIfMissing(db, 'song_takes', `name TEXT`);
   addColumnIfMissing(db, 'song_takes', `notes TEXT NOT NULL DEFAULT ''`);
 
+  // Song-level history (see shared/types/songHistory.ts): append-only snapshots of the whole
+  // song. An entry's manifest only references each section's text by hash; the text itself is
+  // stored once per distinct content in history_blobs, so unchanged sections cost almost
+  // nothing per snapshot. song_history cascades with its song; history_blobs has no parent
+  // row to cascade from, so it is cleared explicitly when a song is deleted.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS song_history (
+      id TEXT PRIMARY KEY,
+      song_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'auto',
+      label TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL DEFAULT '',
+      manifest TEXT NOT NULL,
+      section_count INTEGER NOT NULL DEFAULT 0,
+      line_count INTEGER NOT NULL DEFAULT 0,
+      word_count INTEGER NOT NULL DEFAULT 0,
+      hash TEXT NOT NULL,
+      prev_hash TEXT NOT NULL DEFAULT '',
+      FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
+    )
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_song_history_song ON song_history(song_id, created_at)`);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS history_blobs (
+      song_id TEXT NOT NULL,
+      hash TEXT NOT NULL,
+      content TEXT NOT NULL,
+      PRIMARY KEY (song_id, hash)
+    )
+  `);
+
   db.exec(`CREATE INDEX IF NOT EXISTS idx_parts_song ON parts(song_id)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_part_versions_part ON part_versions(part_id)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_placements_song ON part_placements(song_id)`);

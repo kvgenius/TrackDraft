@@ -1,19 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Part } from '../../shared/types/part';
 import { PartPlacement } from '../../shared/types/partPlacement';
 import { PartVersion } from '../../shared/types/partVersion';
-import { buildSongContextText } from '../../shared/utils/songContext';
+import { buildSongContextText, buildSongSections } from '../../shared/utils/songContext';
+import { countLyrics } from '../../shared/utils/songHistory';
 import { PART_CHANGED_EVENT } from '../utils/partEvents';
+import { useCopyFeedback } from '../utils/useCopyFeedback';
+import SongTextView from './SongTextView';
 
 interface Props {
   songId: string;
   placements: PartPlacement[];
   parts: Part[];
+  /** Scroll the editor to this placement (clicking a section heading). */
+  onJumpToPlacement?: (placementId: string) => void;
 }
 
-export default function LiveSongPanel({ songId, placements, parts }: Props) {
+export default function LiveSongPanel({ songId, placements, parts, onJumpToPlacement }: Props) {
   const [latestByPartId, setLatestByPartId] = useState<Record<string, PartVersion>>({});
-  const [copyLabel, setCopyLabel] = useState('Copy');
+  const { copiedKey, copy } = useCopyFeedback(1500);
 
   useEffect(() => {
     load();
@@ -33,23 +38,60 @@ export default function LiveSongPanel({ songId, placements, parts }: Props) {
     setLatestByPartId(map);
   }
 
-  const fullText = buildSongContextText(placements, parts, latestByPartId);
+  const sections = useMemo(
+    () => buildSongSections(placements, parts, latestByPartId),
+    [placements, parts, latestByPartId]
+  );
+  const fullText = useMemo(
+    () => buildSongContextText(placements, parts, latestByPartId),
+    [placements, parts, latestByPartId]
+  );
+  const { lineCount, wordCount } = useMemo(
+    () => countLyrics(sections.filter((s) => !s.noLyrics)),
+    [sections]
+  );
+  const hasText = sections.some((s) => !s.noLyrics && s.lines.some((l) => l.trim()));
 
-  async function handleCopy() {
-    await navigator.clipboard.writeText(fullText);
-    setCopyLabel('Copied!');
-    setTimeout(() => setCopyLabel('Copy'), 1500);
+  function lyricsOnly(): string {
+    return sections
+      .filter((s) => !s.noLyrics)
+      .map((s) => s.lines.join('\n'))
+      .filter((body) => body.trim())
+      .join('\n\n');
   }
 
   return (
     <div className="live-song-panel">
       <div className="live-song-header">
-        <h2 style={{ fontSize: 15, margin: 0 }}>Full Song</h2>
-        <button className="btn" onClick={handleCopy} disabled={!fullText.trim()}>
-          {copyLabel}
-        </button>
+        <div>
+          <h2 style={{ fontSize: 15, margin: 0 }}>Full Song</h2>
+          <div className="text-muted live-song-stats">
+            {hasText ? `${lineCount} lines · ${wordCount} words` : 'Updates as you write'}
+          </div>
+        </div>
+        <div className="live-song-actions">
+          <button
+            className="btn"
+            onClick={() => copy('lyrics', lyricsOnly())}
+            disabled={!hasText}
+            title="Copy the lyrics without the [SECTION] labels"
+          >
+            {copiedKey === 'lyrics' ? 'Copied!' : 'Lyrics only'}
+          </button>
+          <button
+            className="btn"
+            onClick={() => copy('all', fullText)}
+            disabled={!fullText.trim()}
+            title="Copy the whole song with [SECTION] labels"
+          >
+            {copiedKey === 'all' ? 'Copied!' : 'Copy'}
+          </button>
+        </div>
       </div>
-      <pre className="live-song-text">{fullText.trim() ? fullText : 'Nothing written yet.'}</pre>
+      <SongTextView
+        sections={sections.map((s) => ({ key: s.placementId, label: s.label, lines: s.lines }))}
+        onJump={onJumpToPlacement}
+      />
     </div>
   );
 }

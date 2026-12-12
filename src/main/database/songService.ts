@@ -144,6 +144,8 @@ export class SongService {
       this.db.prepare(`DELETE FROM part_placements WHERE song_id = ?`).run(id);
       this.db.prepare(`DELETE FROM parts WHERE song_id = ?`).run(id);
       this.db.prepare(`DELETE FROM song_takes WHERE song_id = ?`).run(id);
+      this.db.prepare(`DELETE FROM song_history WHERE song_id = ?`).run(id);
+      this.db.prepare(`DELETE FROM history_blobs WHERE song_id = ?`).run(id);
       this.db.prepare(`DELETE FROM songs WHERE id = ?`).run(id);
     });
   }
