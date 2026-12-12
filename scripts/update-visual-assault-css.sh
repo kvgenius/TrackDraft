@@ -5,7 +5,7 @@ set -euo pipefail
 
 TAG="${1:?Usage: update-visual-assault-css.sh <tag, e.g. v0.2.0>}"
 OUT="$(dirname "$0")/../src/renderer/themes.css"
-URL="https://raw.githubusercontent.com/gerp93/VisualAssault/${TAG}/packages/css/themes.css"
+URL="https://raw.githubusercontent.com/kvgenius/VisualAssault/${TAG}/packages/css/themes.css"
 
 {
   echo "/* Vendored from gerp93/VisualAssault packages/css/themes.css at tag ${TAG}."
