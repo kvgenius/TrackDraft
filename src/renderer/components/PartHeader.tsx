@@ -100,8 +100,8 @@ export default function PartHeader({
             + Add direction
           </button>
         )}
-        <button className="btn btn-danger" onClick={onDelete} title="Remove this part from the song">
-          Delete Part
+        <button className="btn btn-quiet-danger" onClick={onDelete} title="Remove this part from the song">
+          Delete part
         </button>
       </div>
       {(direction || editingDirection) && (
@@ -112,6 +112,7 @@ export default function PartHeader({
             value={directionValue}
             maxLength={MAX_DIRECTION_LENGTH}
             placeholder="How should this section sound? e.g. whispered, just piano"
+            spellCheck
             onFocus={() => setEditingDirection(true)}
             onChange={(e) => setDirectionValue(e.target.value)}
             onBlur={commitDirection}

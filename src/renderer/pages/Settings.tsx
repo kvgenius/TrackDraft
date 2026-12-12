@@ -4,6 +4,7 @@ import { useAiSettings } from '../context/AiSettingsContext';
 import { THEME_LABELS } from '../utils/themes';
 import { AiProvider, AiSettingsWithKeyFlag } from '../../shared/types/ai';
 import AceStepServerControl from '../components/AceStepServerControl';
+import { setSpellcheckEnabled, useSpellcheck } from '../utils/useSpellcheck';
 
 const CLAUDE_MODELS = ['claude-opus-5', 'claude-sonnet-5', 'claude-haiku-4-5'];
 
@@ -19,6 +20,7 @@ function formatDbFileSize(bytes: number): string {
 
 export default function Settings() {
   const { currentTheme, setTheme, availableThemes } = useTheme();
+  const spellcheck = useSpellcheck();
   const { refresh: refreshAiSettingsContext } = useAiSettings();
 
   const [dbLocation, setDbLocation] = useState<{ path: string; isDefault: boolean; defaultPath: string; sizeBytes: number | null } | null>(
@@ -245,6 +247,23 @@ export default function Settings() {
             ))}
           </select>
         </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 20 }}>
+        <h2 style={{ fontSize: 15, marginTop: 0 }}>Editor</h2>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={spellcheck}
+            onChange={(e) => setSpellcheckEnabled(e.target.checked)}
+            style={{ width: 'auto' }}
+          />
+          Spell check lyrics
+        </label>
+        <p className="text-muted" style={{ fontSize: 13, marginBottom: 0 }}>
+          Underlines misspelled words as you write. Right-click one for suggestions or to add it to your dictionary
+          (handy for slang and made-up words). Turn it off if the squiggles get in the way of lyrics.
+        </p>
       </div>
 
       <div className="card" style={{ marginBottom: 20 }}>

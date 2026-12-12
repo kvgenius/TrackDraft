@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, session, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -18,6 +18,8 @@ import { PartPlacementService } from './database/partPlacementService';
 import { PartVersionService } from './database/partVersionService';
 import { SongTakeService } from './database/songTakeService';
 import { SoundPresetService } from './database/soundPresetService';
+import { SongHistoryService } from './database/songHistoryService';
+import { buildHistoryExport } from '../shared/utils/songHistoryExport';
 import { CreateSoundPresetInput } from '../shared/types/soundPreset';
 import { registerTakesIpc } from './ai/takesIpc';
 import { CreateSongInput, UpdateSongInput } from '../shared/types/song';
@@ -102,6 +104,26 @@ let partPlacementService: PartPlacementService;
 let partVersionService: PartVersionService;
 let songTakeService: SongTakeService;
 let soundPresetService: SoundPresetService;
+let songHistoryService: SongHistoryService;
+
+/** History capture must never get in the way of an edit: a failure is logged, not thrown. */
+function recordHistory(songId: string | null | undefined): void {
+  if (!songId) return;
+  try {
+    songHistoryService.record(songId);
+  } catch (err) {
+    console.error('Failed to record song history:', err);
+  }
+}
+
+function noteHistoryEdit(songId: string | null | undefined): void {
+  if (!songId) return;
+  try {
+    songHistoryService.noteEdit(songId);
+  } catch (err) {
+    console.error('Failed to schedule song history:', err);
+  }
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -114,6 +136,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
       contextIsolation: true,
+      // Red squiggles + right-click suggestions (the context menu is in menu.ts).
+      spellcheck: true,
     },
     titleBarStyle: 'default',
     backgroundColor: '#f5f5f5',
@@ -235,7 +259,10 @@ app.whenReady().then(async () => {
     return;
   }
 
+  session.defaultSession.setSpellCheckerLanguages(['en-US']);
+
   db = await initDatabase();
+  songHistoryService = new SongHistoryService(db);
   songService = new SongService(db);
   partService = new PartService(db);
   partPlacementService = new PartPlacementService(db);
@@ -263,6 +290,8 @@ app.on('will-quit', () => {
 });
 
 app.on('window-all-closed', () => {
+  // Capture any typing still waiting on its history timer before the process goes away.
+  songHistoryService?.flush();
   if (db) {
     saveDatabase(db);
   }
@@ -275,14 +304,29 @@ function registerIPCHandlers() {
   // Song handlers
   ipcMain.handle('songs:getAll', () => songService.getAllSongs());
   ipcMain.handle('songs:getById', (_, id: string) => songService.getSongById(id));
-  ipcMain.handle('songs:create', (_, input: CreateSongInput) => songService.createSong(input));
-  ipcMain.handle('songs:update', (_, id: string, input: UpdateSongInput) => songService.updateSong(id, input));
-  ipcMain.handle('songs:import', (_, input: ImportSongInput) =>
-    importSong({ songService, partService, partPlacementService, partVersionService }, input)
-  );
+  ipcMain.handle('songs:create', (_, input: CreateSongInput) => {
+    const song = songService.createSong(input);
+    recordHistory(song.id); // baseline: "Song created"
+    return song;
+  });
+  ipcMain.handle('songs:update', (_, id: string, input: UpdateSongInput) => {
+    const song = songService.updateSong(id, input);
+    if (input.title !== undefined) recordHistory(id);
+    return song;
+  });
+  ipcMain.handle('songs:import', (_, input: ImportSongInput) => {
+    const song = importSong({ songService, partService, partPlacementService, partVersionService }, input);
+    try {
+      songHistoryService.record(song.id, 'auto', '', 'Imported song');
+    } catch (err) {
+      console.error('Failed to record song history:', err);
+    }
+    return song;
+  });
   ipcMain.handle('songs:setHidden', (_, id: string, hidden: boolean) => songService.setSongHidden(id, hidden));
   ipcMain.handle('songs:delete', (_, id: string) => {
     deleteTakesForSong({ songTakeService }, id);
+    songHistoryService.deleteForSong(id);
     songService.deleteSong(id);
     return { success: true };
   });
@@ -291,22 +335,34 @@ function registerIPCHandlers() {
   ipcMain.handle('parts:getBySong', (_, songId: string) => partService.getPartsBySong(songId));
   ipcMain.handle('parts:getById', (_, id: string) => partService.getPartById(id));
   ipcMain.handle('parts:create', (_, input: CreatePartInput) => partService.createPart(input));
-  ipcMain.handle('parts:update', (_, id: string, input: UpdatePartInput) => partService.updatePart(id, input));
+  ipcMain.handle('parts:update', (_, id: string, input: UpdatePartInput) => {
+    const part = partService.updatePart(id, input);
+    recordHistory(part.songId);
+    return part;
+  });
   ipcMain.handle('parts:delete', (_, id: string) => {
+    const songId = songHistoryService.songIdForPart(id);
     partService.deletePart(id);
+    recordHistory(songId);
     return { success: true };
   });
 
   // Placement (arrangement) handlers -- where a part appears in the song's top-to-bottom order
   ipcMain.handle('placements:getBySong', (_, songId: string) => partPlacementService.getPlacementsBySong(songId));
-  ipcMain.handle('placements:create', (_, input: CreatePlacementInput, atIndex: number) =>
-    partPlacementService.createPlacement(input, atIndex)
-  );
-  ipcMain.handle('placements:reorder', (_, songId: string, orderedPlacementIds: string[]) =>
-    partPlacementService.reorderPlacements(songId, orderedPlacementIds)
-  );
+  ipcMain.handle('placements:create', (_, input: CreatePlacementInput, atIndex: number) => {
+    const placement = partPlacementService.createPlacement(input, atIndex);
+    recordHistory(input.songId);
+    return placement;
+  });
+  ipcMain.handle('placements:reorder', (_, songId: string, orderedPlacementIds: string[]) => {
+    const placements = partPlacementService.reorderPlacements(songId, orderedPlacementIds);
+    recordHistory(songId);
+    return placements;
+  });
   ipcMain.handle('placements:delete', (_, id: string) => {
+    const songId = songHistoryService.songIdForPlacement(id);
     partPlacementService.deletePlacement(id);
+    recordHistory(songId);
     return { success: true };
   });
 
@@ -325,18 +381,56 @@ function registerIPCHandlers() {
   ipcMain.handle('partVersions:create', (_, input: CreatePartVersionInput) =>
     partVersionService.createVersion(input)
   );
-  ipcMain.handle('partVersions:duplicate', (_, versionId: string) =>
-    partVersionService.duplicateVersion(versionId)
-  );
-  ipcMain.handle('partVersions:updateText', (_, id: string, lines: string[]) =>
-    partVersionService.updateVersionText(id, lines)
-  );
-  ipcMain.handle('partVersions:updateRhymeScheme', (_, id: string, rhymeScheme: string | null) =>
-    partVersionService.updateVersionRhymeScheme(id, rhymeScheme)
-  );
+  ipcMain.handle('partVersions:duplicate', (_, versionId: string) => {
+    const created = partVersionService.duplicateVersion(versionId);
+    recordHistory(songHistoryService.songIdForVersion(created.id));
+    return created;
+  });
+  // Typing: coalesced by the history service (one small snapshot a minute at most).
+  ipcMain.handle('partVersions:updateText', (_, id: string, lines: string[]) => {
+    const version = partVersionService.updateVersionText(id, lines);
+    noteHistoryEdit(songHistoryService.songIdForVersion(id));
+    return version;
+  });
+  ipcMain.handle('partVersions:updateRhymeScheme', (_, id: string, rhymeScheme: string | null) => {
+    const version = partVersionService.updateVersionRhymeScheme(id, rhymeScheme);
+    noteHistoryEdit(songHistoryService.songIdForVersion(id));
+    return version;
+  });
   ipcMain.handle('partVersions:delete', (_, id: string) => {
+    const songId = songHistoryService.songIdForVersion(id);
     partVersionService.deleteVersion(id);
+    recordHistory(songId);
     return { success: true };
+  });
+
+  // Song history: the whole-song record of how a song was written
+  ipcMain.handle('songHistory:list', (_, songId: string) => {
+    songHistoryService.flush(songId); // so the timeline includes typing that hasn't been captured yet
+    return songHistoryService.list(songId);
+  });
+  ipcMain.handle('songHistory:get', (_, historyId: string) => songHistoryService.getSnapshot(historyId));
+  ipcMain.handle('songHistory:verify', (_, songId: string) => songHistoryService.verify(songId));
+  ipcMain.handle('songHistory:milestone', (_, songId: string, label: string) => {
+    songHistoryService.flush(songId);
+    return songHistoryService.record(songId, 'milestone', String(label ?? '').trim().slice(0, 120));
+  });
+  ipcMain.handle('songHistory:restore', (_, historyId: string) => songHistoryService.restore(historyId));
+  ipcMain.handle('songHistory:export', async (_, songId: string) => {
+    const song = songService.getSongById(songId);
+    if (!song || !mainWindow) return { status: 'cancelled' as const };
+    songHistoryService.flush(songId);
+    const snapshots = songHistoryService.getAllSnapshots(songId);
+    const markdown = buildHistoryExport(song.title, snapshots, songHistoryService.verify(songId));
+    const safeName = song.title.replace(/[\\/:*?"<>|]/g, '').trim() || 'song';
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Export writing record',
+      defaultPath: `${safeName} - writing record.md`,
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    });
+    if (result.canceled || !result.filePath) return { status: 'cancelled' as const };
+    fs.writeFileSync(result.filePath, markdown, 'utf-8');
+    return { status: 'saved' as const, path: result.filePath };
   });
 
   // Database location handlers

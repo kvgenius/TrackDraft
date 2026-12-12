@@ -145,6 +145,9 @@ export function attachContextMenu(win: BrowserWindow): void {
       if (params.editFlags.canCopy) menu.append(new MenuItem({ role: 'copy' }));
       if (params.editFlags.canPaste) menu.append(new MenuItem({ role: 'paste' }));
       if (params.editFlags.canSelectAll) menu.append(new MenuItem({ role: 'selectAll' }));
+    } else if (params.selectionText.trim()) {
+      // Selected text in read-only content (the Full Song panel, history view): Copy only.
+      menu.append(new MenuItem({ role: 'copy' }));
     }
 
     if (menu.items.length === 0) return;

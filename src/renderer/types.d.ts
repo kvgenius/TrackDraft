@@ -6,6 +6,12 @@ import { AiLogEntry, AiSettings, AiSettingsWithKeyFlag, AiTestConnectionResult }
 import { AceStepServerStatus, GenerateSongOptions, SongGenerationStatus, SongTake, SongTakePatch, TakeExportResult } from '../shared/types/songTake';
 import { ImportedSection, ImportSongInput } from '../shared/utils/songImport';
 import { CreateSoundPresetInput, SoundPreset } from '../shared/types/soundPreset';
+import {
+  SongHistoryEntry,
+  SongHistoryExportResult,
+  SongHistorySnapshot,
+  SongHistoryVerification,
+} from '../shared/types/songHistory';
 
 declare global {
   interface Window {
@@ -43,6 +49,14 @@ declare global {
         updateText: (id: string, lines: string[]) => Promise<PartVersion>;
         updateRhymeScheme: (id: string, rhymeScheme: string | null) => Promise<PartVersion>;
         delete: (id: string) => Promise<{ success: boolean }>;
+      };
+      songHistory: {
+        list: (songId: string) => Promise<SongHistoryEntry[]>;
+        get: (historyId: string) => Promise<SongHistorySnapshot | null>;
+        verify: (songId: string) => Promise<SongHistoryVerification>;
+        milestone: (songId: string, label: string) => Promise<SongHistoryEntry | null>;
+        restore: (historyId: string) => Promise<SongHistoryEntry | null>;
+        export: (songId: string) => Promise<SongHistoryExportResult>;
       };
       dbLocation: {
         get: () => Promise<{ path: string; isDefault: boolean; defaultPath: string; sizeBytes: number | null }>;

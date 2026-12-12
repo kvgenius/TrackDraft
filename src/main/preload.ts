@@ -50,6 +50,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     delete: (id: string) => ipcRenderer.invoke('partVersions:delete', id),
   },
 
+  songHistory: {
+    list: (songId: string) => ipcRenderer.invoke('songHistory:list', songId),
+    get: (historyId: string) => ipcRenderer.invoke('songHistory:get', historyId),
+    verify: (songId: string) => ipcRenderer.invoke('songHistory:verify', songId),
+    milestone: (songId: string, label: string) => ipcRenderer.invoke('songHistory:milestone', songId, label),
+    restore: (historyId: string) => ipcRenderer.invoke('songHistory:restore', historyId),
+    export: (songId: string) => ipcRenderer.invoke('songHistory:export', songId),
+  },
+
   dbLocation: {
     get: () => ipcRenderer.invoke('dbLocation:get'),
     browseExisting: () => ipcRenderer.invoke('dbLocation:browseExisting'),

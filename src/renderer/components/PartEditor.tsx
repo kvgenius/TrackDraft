@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Part } from '../../shared/types/part';
 import { PartVersion } from '../../shared/types/partVersion';
 import { autoformatLines } from '../../shared/utils/autoformat';
 import { getRhymeLineMap } from '../../shared/utils/rhymeScheme';
-import { PART_CHANGED_EVENT, notifyPartChanged } from '../utils/partEvents';
+import { FLUSH_EDITORS_EVENT, PART_CHANGED_EVENT, notifyPartChanged, reportSaveState } from '../utils/partEvents';
+import { useSpellcheck } from '../utils/useSpellcheck';
 import VersionSwitcher from './VersionSwitcher';
 import AutoformatButton from './AutoformatButton';
 import RhymeSchemeInput from './RhymeSchemeInput';
@@ -42,6 +43,22 @@ export default function PartEditor({ part, songId, canMoveUp, canMoveDown, onMov
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSave = useRef<{ id: string; lines: string[]; rhymeScheme: string | null } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const editorId = useId();
+  const spellcheck = useSpellcheck();
+
+  // Feeds the page-level "Saving… / All changes saved" indicator.
+  useEffect(() => {
+    reportSaveState(editorId, saveState);
+  }, [editorId, saveState]);
+  useEffect(() => () => reportSaveState(editorId, 'idle'), [editorId]);
+
+  // Ctrl+S (and leaving the page) ask every editor to write out pending typing immediately.
+  useEffect(() => {
+    const flush = () => flushPendingSave();
+    window.addEventListener(FLUSH_EDITORS_EVENT, flush);
+    return () => window.removeEventListener(FLUSH_EDITORS_EVENT, flush);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function autoResize(el: HTMLTextAreaElement | null) {
     if (!el) return;
@@ -241,11 +258,11 @@ export default function PartEditor({ part, songId, canMoveUp, canMoveDown, onMov
             No lyrics for this section — instrumental. Uncheck "No lyrics" above to add text.
           </p>
           <button className="btn" onClick={handleDuplicate}>
-            Duplicate as new version
+            + New version
           </button>
           {viewedVersionId && versions.length > 1 && (
-            <button className="btn btn-danger" onClick={() => handleDeleteVersion(viewedVersionId)}>
-              Delete Version
+            <button className="btn btn-quiet-danger" onClick={() => handleDeleteVersion(viewedVersionId)}>
+              Delete version
             </button>
           )}
         </div>
@@ -282,12 +299,20 @@ export default function PartEditor({ part, songId, canMoveUp, canMoveDown, onMov
                 Ask AI
               </button>
             )}
-            <button className="btn" onClick={handleDuplicate}>
-              Duplicate as new version
+            <button
+              className="btn"
+              onClick={handleDuplicate}
+              title="Copy this version into a new one and keep writing there -- the current version stays as it is"
+            >
+              + New version
             </button>
             {viewedVersionId && versions.length > 1 && (
-              <button className="btn btn-danger" onClick={() => handleDeleteVersion(viewedVersionId)}>
-                Delete Version
+              <button
+                className="btn btn-quiet-danger"
+                onClick={() => handleDeleteVersion(viewedVersionId)}
+                title="Delete the version being viewed"
+              >
+                Delete version
               </button>
             )}
           </div>
@@ -306,6 +331,7 @@ export default function PartEditor({ part, songId, canMoveUp, canMoveDown, onMov
                 onChange={(e) => setAiInstruction(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleAskAi()}
                 placeholder="e.g. write an upbeat second verse about summer nights"
+                spellCheck={spellcheck}
                 disabled={aiGenerating}
                 style={{ flex: 1, minWidth: 220 }}
               />
@@ -349,7 +375,9 @@ export default function PartEditor({ part, songId, canMoveUp, canMoveDown, onMov
               }}
               onBlur={() => flushPendingSave()}
               readOnly={!isEditable}
-              spellCheck={false}
+              spellCheck={spellcheck}
+              placeholder={isEditable ? 'Write the lyrics here, one line per line…' : undefined}
+              aria-label="Lyrics"
             />
           </div>
         </>

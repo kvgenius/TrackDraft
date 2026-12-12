@@ -8,8 +8,11 @@ import PartHeader from '../components/PartHeader';
 import PartEditor from '../components/PartEditor';
 import InsertPartBar from '../components/InsertPartBar';
 import LiveSongPanel from '../components/LiveSongPanel';
+import SongHistory from '../components/SongHistory';
 import { AudioBar, AudioPanel, useSongAudio } from '../components/SongAudio';
 import { useCurrentLyrics } from '../utils/useCurrentLyrics';
+import { EditorSaveState, SAVE_STATE_EVENT, flushAllEditors } from '../utils/partEvents';
+import { useSpellcheck } from '../utils/useSpellcheck';
 
 export default function SongDetail() {
   const { songId } = useParams<{ songId: string }>();
@@ -19,7 +22,12 @@ export default function SongDetail() {
   const [titleDraft, setTitleDraft] = useState('');
   const [justAddedPlacementId, setJustAddedPlacementId] = useState<string | null>(null);
   const [deletingPlacementId, setDeletingPlacementId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'song' | 'notes'>('song');
+  const [activeTab, setActiveTab] = useState<'song' | 'notes' | 'history'>('song');
+  // Bumped after a history restore so every part editor remounts and re-reads its text.
+  const [restoreEpoch, setRestoreEpoch] = useState(0);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [toast, setToast] = useState<string | null>(null);
+  const spellcheck = useSpellcheck();
   const [styleNotesDraft, setStyleNotesDraft] = useState('');
   const [notesDraft, setNotesDraft] = useState('');
   const partRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -51,6 +59,63 @@ export default function SongDetail() {
       window.removeEventListener('resize', measure);
     };
   }, [song !== null, activeTab]);
+
+  // One save indicator for the whole song, aggregated from every part editor.
+  useEffect(() => {
+    const states = new Map<string, EditorSaveState>();
+    // A finished save makes its editor reload itself (back to 'idle'), so "saved" is remembered
+    // here instead of read off the editors: it holds from the first completed save until the
+    // next keystroke.
+    let wroteSomething = false;
+    function onState(e: Event) {
+      const { editorId, state } = (e as CustomEvent<{ editorId: string; state: EditorSaveState }>).detail;
+      states.set(editorId, state);
+      if (state === 'saving') wroteSomething = true;
+      const busy = [...states.values()].some((s) => s === 'pending' || s === 'saving');
+      setSaveStatus(busy ? 'saving' : wroteSomething ? 'saved' : 'idle');
+    }
+    window.addEventListener(SAVE_STATE_EVENT, onState);
+    return () => window.removeEventListener(SAVE_STATE_EVENT, onState);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2200);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  /** Pins the song as it is right now in its history (Ctrl/Cmd+S). */
+  async function handleCheckpoint() {
+    if (!songId) return;
+    flushAllEditors(); // issued first, so pending typing is written before the milestone is taken
+    await window.electronAPI.songHistory.milestone(songId, '');
+    setToast('Checkpoint saved to history');
+  }
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        handleCheckpoint();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [songId]);
+
+  function jumpToPlacement(placementId: string) {
+    setActiveTab('song');
+    // The just-added effect below scrolls it into view and flashes it.
+    setJustAddedPlacementId(null);
+    setTimeout(() => setJustAddedPlacementId(placementId), 0);
+  }
+
+  async function handleRestored() {
+    if (!songId) return;
+    await load(songId);
+    setRestoreEpoch((n) => n + 1);
+  }
 
   function handleNeedSound() {
     setAudioPanelOpen(true);
@@ -185,29 +250,63 @@ export default function SongDetail() {
 
   return (
     <div>
-      <div className="page-header">
+      <div className="page-header song-header">
         <input
+          className="song-title-input"
           value={titleDraft}
           onChange={(e) => setTitleDraft(e.target.value)}
           onBlur={handleTitleBlur}
-          style={{ fontSize: 22, fontWeight: 700, border: 'none', background: 'transparent', padding: '8px 0' }}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          spellCheck={spellcheck}
+          aria-label="Song title"
+          title="Click to rename"
         />
+        <div className="song-header-status">
+          <span className={`save-indicator ${saveStatus}`} role="status" aria-live="polite">
+            {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? '✓ All changes saved' : ''}
+          </span>
+          <button
+            className="btn"
+            onClick={handleCheckpoint}
+            title="Pin this moment in the song's history (Ctrl+S). Changes are also snapshotted automatically as you write."
+          >
+            ◆ Checkpoint
+          </button>
+        </div>
       </div>
 
-      <div className="song-tabs">
+      <div className="song-tabs" role="tablist">
         <button
+          role="tab"
+          aria-selected={activeTab === 'song'}
           className={`song-tab-btn${activeTab === 'song' ? ' active' : ''}`}
           onClick={() => setActiveTab('song')}
         >
           Song
         </button>
         <button
+          role="tab"
+          aria-selected={activeTab === 'notes'}
           className={`song-tab-btn${activeTab === 'notes' ? ' active' : ''}`}
           onClick={() => setActiveTab('notes')}
         >
           Notes
         </button>
+        <button
+          role="tab"
+          aria-selected={activeTab === 'history'}
+          className={`song-tab-btn${activeTab === 'history' ? ' active' : ''}`}
+          onClick={() => setActiveTab('history')}
+        >
+          History
+        </button>
       </div>
+
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
 
       {activeTab === 'notes' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 720 }}>
@@ -219,17 +318,21 @@ export default function SongDetail() {
               onChange={(e) => setNotesDraft(e.target.value)}
               onBlur={handleNotesBlur}
               placeholder="Anything worth jotting down about this song..."
+              spellCheck={spellcheck}
             />
           </div>
         </div>
       )}
 
+      {activeTab === 'history' && songId && <SongHistory songId={songId} active onRestored={handleRestored} />}
+
       <div ref={songTabRef} style={{ display: activeTab === 'song' ? 'block' : 'none' }}>
       <div className="song-layout">
         <div className="song-parts-column">
           {placements.length === 0 && (
-            <div className="text-muted" style={{ marginBottom: 8 }}>
-              Add a part to start writing.
+            <div className="empty-song">
+              <strong>This song is empty.</strong> Add a part below — a verse, a chorus, anything — and start
+              writing. Every change is saved and snapshotted to the song's history as you go.
             </div>
           )}
 
@@ -241,7 +344,7 @@ export default function SongDetail() {
             onAddCustom={(label, noLyrics) => handleAddCustom(label, noLyrics, 0)}
           />
 
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div key={restoreEpoch} style={{ display: 'flex', flexDirection: 'column' }}>
             {placements.map((placement, i) => {
               const part = partsById.get(placement.partId);
               if (!part) return null;
@@ -295,7 +398,7 @@ export default function SongDetail() {
 
         {songId && (
           <div className="song-lyrics-column">
-            <LiveSongPanel songId={songId} placements={placements} parts={parts} />
+            <LiveSongPanel songId={songId} placements={placements} parts={parts} onJumpToPlacement={jumpToPlacement} />
           </div>
         )}
 
