@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { Song, CreateSongInput, UpdateSongInput } from '../../shared/types/song';
+import { Song, SongStatus, CreateSongInput, UpdateSongInput } from '../../shared/types/song';
 import { v4 as uuidv4 } from 'uuid';
 import { transaction } from './schema';
 
@@ -11,6 +11,7 @@ function rowToSong(obj: Record<string, any>): Song {
     vocalGender: obj.vocalGender === 'female' || obj.vocalGender === 'male' ? obj.vocalGender : '',
     notes: obj.notes ?? '',
     isHidden: obj.isHidden === 1,
+    status: obj.status === 'finished' ? 'finished' : 'in_progress',
     bpm: typeof obj.bpm === 'number' ? obj.bpm : null,
     keyScale: obj.keyScale ?? '',
     timeSignature: obj.timeSignature ?? '',
@@ -28,6 +29,7 @@ const SELECT_COLUMNS = `
   vocal_gender as vocalGender,
   notes,
   is_hidden as isHidden,
+  status,
   bpm,
   key_scale as keyScale,
   time_signature as timeSignature,
@@ -131,6 +133,15 @@ export class SongService {
   /** Doesn't bump updated_at: hiding a song isn't an edit to it. */
   setSongHidden(id: string, hidden: boolean): Song {
     this.db.prepare(`UPDATE songs SET is_hidden = ? WHERE id = ?`).run(hidden ? 1 : 0, id);
+    const song = this.getSongById(id);
+    if (!song) throw new Error(`Song with id ${id} not found`);
+    return song;
+  }
+
+  /** Doesn't bump updated_at: marking a song finished isn't an edit to it. */
+  setSongStatus(id: string, status: SongStatus): Song {
+    const value: SongStatus = status === 'finished' ? 'finished' : 'in_progress';
+    this.db.prepare(`UPDATE songs SET status = ? WHERE id = ?`).run(value, id);
     const song = this.getSongById(id);
     if (!song) throw new Error(`Song with id ${id} not found`);
     return song;

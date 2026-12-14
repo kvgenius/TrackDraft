@@ -1,6 +1,15 @@
 /** Who sings: '' leaves it to the music model. */
 export type VocalGender = '' | 'female' | 'male';
 
+/** Where a song is in its life: still being written, or done. Separate from isHidden, which
+ * is only a privacy screen. */
+export type SongStatus = 'in_progress' | 'finished';
+
+export const SONG_STATUS_LABELS: Record<SongStatus, string> = {
+  in_progress: 'In progress',
+  finished: 'Finished',
+};
+
 export interface Song {
   id: string;
   title: string;
@@ -11,6 +20,7 @@ export interface Song {
   /** Privacy screen only (not encryption): hidden songs are left out of the song list
    * until the topbar eye toggle reveals them. */
   isHidden: boolean;
+  status: SongStatus;
   /** Tempo for generation, 30-300; null leaves it to the music model. */
   bpm: number | null;
   /** Key for generation, e.g. "C major" / "F# minor"; '' leaves it to the model. */

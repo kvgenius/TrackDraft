@@ -44,6 +44,10 @@ test('song, part, version, activation, reorder and delete round trip with foreig
   assert.equal(updated.styleNotes, 'dreamy');
   assert.equal(updated.bpm, 96);
   assert.equal(songs.setSongHidden(song.id, true).isHidden, true);
+  assert.equal(song.status, 'in_progress');
+  assert.equal(songs.setSongStatus(song.id, 'finished').status, 'finished');
+  assert.equal(songs.getAllSongs()[0].status, 'finished');
+  assert.equal(songs.setSongStatus(song.id, 'in_progress').status, 'in_progress');
 
   const verse = parts.createPart({ songId: song.id, partType: 'verse' });
   const chorus = parts.createPart({ songId: song.id, partType: 'chorus', noLyrics: false });

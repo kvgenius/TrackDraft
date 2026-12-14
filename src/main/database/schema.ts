@@ -91,6 +91,8 @@ function applySchema(db: DatabaseSync): void {
   addColumnIfMissing(db, 'songs', `notes TEXT NOT NULL DEFAULT ''`);
   // Migration: songs created before the privacy-screen (hide from song list) flag existed.
   addColumnIfMissing(db, 'songs', `is_hidden INTEGER NOT NULL DEFAULT 0`);
+  // Migration: songs created before the in-progress / finished status existed.
+  addColumnIfMissing(db, 'songs', `status TEXT NOT NULL DEFAULT 'in_progress'`);
   // Migration: songs created before the generation inputs (tempo, key, time signature,
   // reference track) existed. NULL / '' mean "let the music model decide".
   addColumnIfMissing(db, 'songs', `bpm INTEGER`);
