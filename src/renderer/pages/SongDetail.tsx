@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { Song, VocalGender } from '../../shared/types/song';
+import { Link, useParams } from 'react-router-dom';
+import { Song, SongStatus, SONG_STATUS_LABELS, VocalGender } from '../../shared/types/song';
 import { Part, PartType } from '../../shared/types/part';
 import { PartPlacement } from '../../shared/types/partPlacement';
 import { computePartLabel, getOrderedPartIds } from '../../shared/utils/partLabel';
@@ -171,6 +171,11 @@ export default function SongDetail() {
     await load(songId);
   }
 
+  async function handleStatusChange(status: SongStatus) {
+    if (!songId) return;
+    setSong(await window.electronAPI.songs.setStatus(songId, status));
+  }
+
   async function handleNotesBlur() {
     if (!songId || !song) return;
     if (notesDraft !== song.notes) {
@@ -250,6 +255,9 @@ export default function SongDetail() {
 
   return (
     <div>
+      <Link to="/" className="back-link" title="Back to all songs">
+        <span aria-hidden="true">←</span> Songs
+      </Link>
       <div className="page-header song-header">
         <input
           className="song-title-input"
@@ -262,6 +270,19 @@ export default function SongDetail() {
           title="Click to rename"
         />
         <div className="song-header-status">
+          <select
+            className={`status-select ${song.status}`}
+            value={song.status}
+            onChange={(e) => void handleStatusChange(e.target.value as SongStatus)}
+            aria-label="Song status"
+            title="Song status"
+          >
+            {(Object.keys(SONG_STATUS_LABELS) as SongStatus[]).map((s) => (
+              <option key={s} value={s}>
+                {SONG_STATUS_LABELS[s]}
+              </option>
+            ))}
+          </select>
           <span className={`save-indicator ${saveStatus}`} role="status" aria-live="polite">
             {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? '✓ All changes saved' : ''}
           </span>

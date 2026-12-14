@@ -23,7 +23,7 @@ import { SongHistoryService } from './database/songHistoryService';
 import { buildHistoryExport } from '../shared/utils/songHistoryExport';
 import { CreateSoundPresetInput } from '../shared/types/soundPreset';
 import { registerTakesIpc } from './ai/takesIpc';
-import { CreateSongInput, UpdateSongInput } from '../shared/types/song';
+import { CreateSongInput, SongStatus, UpdateSongInput } from '../shared/types/song';
 import { CreatePartInput, UpdatePartInput } from '../shared/types/part';
 import { CreatePlacementInput } from '../shared/types/partPlacement';
 import { CreatePartVersionInput } from '../shared/types/partVersion';
@@ -348,6 +348,7 @@ function registerIPCHandlers() {
     return song;
   });
   ipcMain.handle('songs:setHidden', (_, id: string, hidden: boolean) => songService.setSongHidden(id, hidden));
+  ipcMain.handle('songs:setStatus', (_, id: string, status: SongStatus) => songService.setSongStatus(id, status));
   ipcMain.handle('songs:delete', (_, id: string) => {
     deleteTakesForSong({ songTakeService }, id);
     songHistoryService.deleteForSong(id);

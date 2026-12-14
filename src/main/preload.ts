@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { CreateSongInput, UpdateSongInput } from '../shared/types/song';
+import { CreateSongInput, SongStatus, UpdateSongInput } from '../shared/types/song';
 import { CreatePartInput, UpdatePartInput } from '../shared/types/part';
 import { CreatePlacementInput } from '../shared/types/partPlacement';
 import { CreatePartVersionInput } from '../shared/types/partVersion';
@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     create: (input: CreateSongInput) => ipcRenderer.invoke('songs:create', input),
     update: (id: string, input: UpdateSongInput) => ipcRenderer.invoke('songs:update', id, input),
     setHidden: (id: string, hidden: boolean) => ipcRenderer.invoke('songs:setHidden', id, hidden),
+    setStatus: (id: string, status: SongStatus) => ipcRenderer.invoke('songs:setStatus', id, status),
     delete: (id: string) => ipcRenderer.invoke('songs:delete', id),
     import: (input: ImportSongInput) => ipcRenderer.invoke('songs:import', input),
   },

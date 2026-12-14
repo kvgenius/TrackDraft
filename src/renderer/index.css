@@ -1365,3 +1365,79 @@ input[type='checkbox']:focus-visible {
   font-size: 13px;
   margin: 0;
 }
+
+/* ---- Back link and song status ------------------------------------------------------ */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.back-link:hover {
+  background: var(--color-bg-hover);
+}
+
+.status-select {
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border);
+}
+
+.status-select.finished,
+.status-badge.finished {
+  color: var(--color-accent-green);
+  border-color: var(--color-accent-green);
+}
+
+.status-badge {
+  font-size: 12px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.status-badge:hover {
+  background: var(--color-bg-hover);
+}
+
+.status-filter {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.status-filter-btn {
+  font-size: 13px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.status-filter-btn:hover {
+  background: var(--color-bg-hover);
+}
+
+.status-filter-btn.active {
+  background: var(--color-primary-action);
+  border-color: var(--color-primary-action);
+  color: white;
+}
+
+.status-filter-count {
+  opacity: 0.7;
+  margin-left: 4px;
+}
